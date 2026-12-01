@@ -38,8 +38,8 @@ class Entity(Base):
         UniqueConstraint("domain", "external_id", name="uq_entity_domain_external"),
         Index("ix_entity_type", "type"),
         Index("ix_entity_search_vec", "search_vec", postgresql_using="gin"),
-        Index("ix_entity_name_tgrm", "name", postgresql_using="gin",
-              postgresql_ops={"name": "gin_tgrm_ops"}),
+        Index("ix_entity_name_trgm", "name", postgresql_using="gin",
+              postgresql_ops={"name": "gin_trgm_ops"}),
     )
 
 
@@ -58,3 +58,4 @@ class Relation(Base):
         Index("ix_relation_from", "from_id", "type"),
         Index("ix_relation_to", "to_id", "type"),
     )
+

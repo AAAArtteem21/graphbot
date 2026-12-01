@@ -8,4 +8,4 @@ class Settings(BaseSettings):
     bot_token: str = ""
     llm_api_key: str = ""
 
-setting = Settings()
+settings = Settings()
