@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     bot_token: str = ""
     llm_api_key: str = ""
     openalex_api_key: str = ""
+    debug: bool = False
 
 
 settings = Settings()
