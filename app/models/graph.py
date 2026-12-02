@@ -58,4 +58,3 @@ class Relation(Base):
         Index("ix_relation_from", "from_id", "type"),
         Index("ix_relation_to", "to_id", "type"),
     )
-

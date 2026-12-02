@@ -108,8 +108,8 @@ GraphBot is a general-purpose knowledge-graph engine. The demo uses open, non-pe
 ## Roadmap
 
 - [x] Project skeleton, Docker Compose, health check
-- [ ] Database models and migrations (`entity`, `relation`, `source`)
-- [ ] OpenAlex importer for the science demo
+- [x] Database models and migrations (`entity`, `relation`, `source`)
+- [x] OpenAlex importer for the science demo
 - [ ] Search and graph traversal (no LLM yet)
 - [ ] Telegram bot with mini answers
 - [ ] LLM query parsing with fallback

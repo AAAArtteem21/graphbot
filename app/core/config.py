@@ -7,5 +7,7 @@ class Settings(BaseSettings):
     redis_url: str
     bot_token: str = ""
     llm_api_key: str = ""
+    openalex_api_key: str = ""
+
 
 settings = Settings()
