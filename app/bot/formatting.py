@@ -22,7 +22,7 @@ def _node_html(node: NodeOut) -> str:
     name = escape(_short(node.name))
     url = node.properties.get("url") or node.properties.get("doi")
     if isinstance(url, str) and url.startswith(("http://", "https://")):
-        return f'<a href="{escape(url, quote=True)}">{name}</a?>'
+        return f'<a href="{escape(url, quote=True)}">{name}</a>'
     return name
 
 
@@ -40,18 +40,18 @@ def format_mini_answer(hits: list[SearchHit], graph: GraphResult) -> str:
     by_id = {n.id: n for n in graph.nodes}
     start_set = set(graph.start_ids)
     starts = [by_id[i] for i in graph.start_ids if i in by_id][:MAX_STARTS]
-    edges = [e for e in graph.edges if e.from_id in start_set or e.to_id in start_set]
+    edges = [e for e in graph.edges if e.from_id in start_set or e.to_id in start_set][:MAX_EDGES]
 
     lines = ["<b>Нашёл:</b>"]
-    lines += [f"* {_node_html(n)}" for n in starts]
+    lines += [f"• {_node_html(n)}" for n in starts]
 
     if edges:
         lines += ["", "<b>Связи:</b>"]
-        for i,e in enumerate(edges, 1):
+        for i, e in enumerate(edges, 1):
             label = escape(RELATION_LABELS.get(e.type, e.type.replace("_", " ")))
             a, b = by_id[e.from_id], by_id[e.to_id]
-            lines.append(f"{i}. {_node_html(a)} - {label} -> {_node_html(b)}")
-            lines.append(f"   источник: {_source_html(e)}")
+            lines.append(f"{i}. {_node_html(a)} — {label} → {_node_html(b)}")
+            lines.append(f"    источник: {_source_html(e)}")
     else:
         lines += ["", "У найденого пока нет связей в базе."]
 

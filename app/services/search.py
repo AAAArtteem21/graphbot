@@ -11,7 +11,7 @@ from sqlalchemy import func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.graph import Entity
-from app.services.schemas import MatchKind, NodeOut, SearcHit
+from app.services.schemas import MatchKind, NodeOut, SearchHit
 
 STOPWORDS = {
     "a", "an", "the", "of", "in", "on", "to", "and", "or", "for", "with", "is", "are",
@@ -38,26 +38,26 @@ def _filters(stmt, domain: str | None, types: list[str] | None):
     return stmt
 
 
-async def _fts(session, tokens, op, kind: MatchKind, domain, types, limit) -> list[SearcHit]:
+async def _fts(session, tokens, op, kind: MatchKind, domain, types, limit) -> list[SearchHit]:
     expr = f" {op} ".join(f"{t}:*" for t in tokens)
-    tsq = func.to_tsqeury("simple", expr)
-    score = func.ts_rand_cd(Entity.search_vec, tsq, 32)
+    tsq = func.to_tsquery("simple", expr)
+    score = func.ts_rank_cd(Entity.search_vec, tsq, 32)
     stmt = select(Entity, score.label("score")).where(Entity.search_vec.op("@@")(tsq))
     stmt = _filters(stmt, domain, types).order_by(score.desc(), Entity.name).limit(limit)
     rows = (await session.execute(stmt)).all()
-    return [SearcHit(node=NodeOut.model_validate(e), score=float(s), match=kind) for e,s in rows]
+    return [SearchHit(node=NodeOut.model_validate(e), score=float(s), match=kind) for e,s in rows]
 
 
-async def _trigram(session, query, domain, types, limit) -> list[SearcHit]:
+async def _trigram(session, query, domain, types, limit) -> list[SearchHit]:
     await session.execute(
-        select(func.set_config("pg_tgrm.word_similarity_threshold", str(TRIGRAM_THRESHOLD), True))
+        select(func.set_config("pg_trgm.word_similarity_threshold", str(TRIGRAM_THRESHOLD), True))
     )
     q = literal(query)
     score = func.word_similarity(query, Entity.name)
     stmt = select(Entity, score.label("score")).where(q.op("<%")(Entity.name))
     stmt = _filters(stmt, domain, types).order_by(score.desc(), Entity.name).limit(limit)
     rows = (await session.execute(stmt)).all()
-    return [SearcHit(node=NodeOut.model_validate(e), score_fields=(s), match="trigram") for e, s in rows]
+    return [SearchHit(node=NodeOut.model_validate(e), score=float(s), match="trigram") for e, s in rows]
 
 
 async def search_nodes(
@@ -67,7 +67,7 @@ async def search_nodes(
     domain: str | None = None,
     types: list[str] | None = None,
     limit: int = 10
-) -> list[SearcHit]:
+) -> list[SearchHit]:
     tokens = tokenize(query)
     if not tokens:
         return []

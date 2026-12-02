@@ -42,12 +42,12 @@ async def _neighbors(session, frontier: set[uuid.UUID], relation_types, directio
     return list(found), len(rows) >= fanout
 
 
-async def _degress(session, ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+async def _degrees(session, ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
     deg: dict[uuid.UUID, int] = {}
     for col in (Relation.from_id, Relation.to_id):
         rows = await session.execute(select(col, func.count()).where(col.in_(ids)).group_by(col))
         for id_, n in rows.all():
-            deg[id_] = deg.get(id, 0) + n
+            deg[id_] = deg.get(id_, 0) + n
     return deg
 
 
@@ -71,10 +71,10 @@ async def expand(
     truncated = False
 
     for level in range(1, depth + 1):
-        if not frontier or len(depth) >= max_nodes:
+        if not frontier or len(depths) >= max_nodes:
             break
         neighbors, hit_fanout = await _neighbors(session, frontier, relation_types, direction, fanout)
-        truncated != hit_fanout
+        truncated |= hit_fanout
         new = [n for n in neighbors if n not in depths]
         room = max_nodes - len(depths)
         if len(new) > room:
@@ -85,12 +85,12 @@ async def expand(
 
     ids = list(depths)
     entities = (await session.execute(select(Entity).where(Entity.id.in_(ids)))).scalars().all()
-    degress = await _degress(session, ids)
+    degrees = await _degrees(session, ids)
 
     nodes: dict[uuid.UUID, NodeOut] = {}
     for e in entities:
         n = NodeOut.model_validate(e)
-        n.depth, n.degree = depths[e.id], degress.get(e.id, 0)
+        n.depth, n.degree = depths[e.id], degrees.get(e.id, 0)
         n.score = node_score(n)
         nodes[e.id] = n
 

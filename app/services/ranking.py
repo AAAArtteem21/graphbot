@@ -19,7 +19,7 @@ def _domain_ranker(domain: str):
     try:
         module = importlib.import_module(module_name)
     except ModuleNotFoundError as e:
-        if e.name in {"app.domains", f"app.domains{domain}", module_name}:
+        if e.name and module_name.startswith(e.name):
             return default_node_score
         raise
     return getattr(module, "node_score", default_node_score)

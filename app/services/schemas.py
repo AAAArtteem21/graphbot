@@ -6,6 +6,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class SourceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: uuid.UUID
     name: str
     url: str | None = None
@@ -13,6 +15,8 @@ class SourceOut(BaseModel):
 
 
 class NodeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: uuid.UUID
     domain: str
     type: str
@@ -36,7 +40,7 @@ class EdgeOut(BaseModel):
 MatchKind = Literal["fts_and", "fts_or", "trigram"]
 
 
-class SearcHit(BaseModel):
+class SearchHit(BaseModel):
     node: NodeOut
     score: float
     match: MatchKind

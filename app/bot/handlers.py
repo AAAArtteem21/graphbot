@@ -11,7 +11,7 @@ from app.services.graph import expand
 from app.services.search import search_nodes
 
 log = logging.getLogger(__name__)
-router = Router
+router = Router()
 
 MAX_QUERY_LEN = 200
 START_TEXT = (
