@@ -33,7 +33,11 @@ def _source_html(edge: EdgeOut) -> str:
     return name
 
 
-def format_mini_answer(hits: list[SearchHit], graph: GraphResult) -> str:
+def format_mini_answer(
+    hits: list[SearchHit],
+    graph: GraphResult,
+    searched_for: list[str] | None = None,
+) -> str:
     if not hits or not graph.nodes:
         return NOT_FOUND
 
@@ -42,7 +46,10 @@ def format_mini_answer(hits: list[SearchHit], graph: GraphResult) -> str:
     starts = [by_id[i] for i in graph.start_ids if i in by_id][:MAX_STARTS]
     edges = [e for e in graph.edges if e.from_id in start_set or e.to_id in start_set][:MAX_EDGES]
 
-    lines = ["<b>Нашёл:</b>"]
+    lines: list[str] = []
+    if searched_for:
+        lines += [f"<i>Искал:</i> {escape(', '.join(searched_for))}", ""]
+    lines.append("<b>Нашёл:</b>")
     lines += [f"• {_node_html(n)}" for n in starts]
 
     if edges:
@@ -53,7 +60,7 @@ def format_mini_answer(hits: list[SearchHit], graph: GraphResult) -> str:
             lines.append(f"{i}. {_node_html(a)} — {label} → {_node_html(b)}")
             lines.append(f"    источник: {_source_html(e)}")
     else:
-        lines += ["", "У найденого пока нет связей в базе."]
+        lines += ["", "У найденного пока нет связей в базе."]
 
     footer = f"В графе вокруг запроса: {len(graph.nodes)} узлов, {len(graph.edges)} связей."
     if graph.truncated:

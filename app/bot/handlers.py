@@ -7,8 +7,8 @@ from aiogram.types import LinkPreviewOptions, Message
 from app.bot.formatting import format_mini_answer
 from app.core.config import settings
 from app.core.db import SessionLocal
-from app.services.graph import expand
-from app.services.search import search_nodes
+from app.services.llm import llm_enabled
+from app.services.pipeline import run_query
 
 log = logging.getLogger(__name__)
 router = Router()
@@ -18,11 +18,20 @@ START_TEXT = (
     "Привет! Отправьте запрос обычным текстом, например: <code>transformer attention</code>.\n"
     "Я найду связанные факты в базе и покажу самые важные связи с источниками."
 )
-HELP_TEXT = (
-    "Просто напишите, что вас интересует. Я ищу по названиям в базе и показываю связи вокруг найденного.\n"
-    "Пока база демо-научная (OpenAlex), поэтому запросы лучше писать по-английски."
-)
 NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
+
+
+def _help_text() -> str:
+    lang = (
+        "Запросы можно писать на русском или английском."
+        if llm_enabled()
+        else "Пока запросы лучше писать по-английски."
+    )
+    return (
+        "Просто напишите, что вас интересует. Я ищу по названиям в базе и показываю связи вокруг найденного.\n"
+        f"{lang} База демо-научная (OpenAlex)."
+    )
+
 
 @router.message(CommandStart())
 async def on_start(message: Message) -> None:
@@ -31,24 +40,26 @@ async def on_start(message: Message) -> None:
 
 @router.message(Command("help"))
 async def on_help(message: Message) -> None:
-    await message.answer(HELP_TEXT)
+    await message.answer(_help_text())
 
-@router.message(F.text & ~F.text.startswish("/"))
-async def on_query(message: Message) -> str:
+
+@router.message(F.text & ~F.text.startswith("/"))
+async def on_query(message: Message) -> None:
     query = message.text.strip()
     if len(query) < 2:
-        await message.answer("Запрос слишком короткий")
+        await message.answer("Запрос слишком короткий.")
         return
     if len(query) > MAX_QUERY_LEN:
-        await message.answer(f"Запрос слишком длинный (максимум {MAX_QUERY_LEN} символов)")
+        await message.answer(f"Запрос слишком длинный (максимум {MAX_QUERY_LEN} символов).")
+        return
 
     await message.bot.send_chat_action(message.chat.id, "typing")
     try:
         async with SessionLocal() as session:
-            hits = await search_nodes(session, query, domain=settings.default_domain, limit=5)
-            graph = await expand(session, [h.node.id for h in hits[:3]], depth=1, max_nodes=100)
-        text = format_mini_answer(hits, graph)
+            result = await run_query(session, query, settings.default_domain)
+        searched_for = result.parsed.search_terms if result.used_llm else None
+        text = format_mini_answer(result.hits, result.graph, searched_for)
     except Exception:
         log.exception("query failed: %r", query)
-        text = "Что-то пошло не так, попробуйте еще раз чуть позже."
+        text = "Что-то пошло не так, попробуйте ещё раз чуть позже."
     await message.answer(text, link_preview_options=NO_PREVIEW)
