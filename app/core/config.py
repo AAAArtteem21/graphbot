@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     redis_url: str
     bot_token: str = ""
     llm_api_key: str = ""
+    llm_model: str = ""
+    llm_timeout: float = 8.0
     openalex_api_key: str = ""
     debug: bool = False
     default_domain: str = "science"
