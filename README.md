@@ -112,7 +112,7 @@ GraphBot is a general-purpose knowledge-graph engine. The demo uses open, non-pe
 - [x] OpenAlex importer for the science demo
 - [x] Search and graph traversal (no LLM yet)
 - [x] Telegram bot with mini answers
-- [ ] LLM query parsing with fallback
+- [x] LLM query parsing with fallback
 - [ ] Obsidian export in a background job
 - [ ] Accounts, limits, subscriptions via Telegram Stars
 - [ ] Second domain (history or game lore) to prove the plugin model

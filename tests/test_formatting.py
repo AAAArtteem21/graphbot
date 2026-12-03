@@ -58,3 +58,15 @@ def test_link_for_node_with_doi_and_long_message_fits():
     text = format_mini_answer([hit(a)], g)
     assert '<a href="https://doi.org/10.1/x">Linked</a>' in text
     assert len(text) < 4096
+
+def test_edge_types_are_interleaved():
+    a = node("Start")
+    topics = [node(f"T{i}") for i in range(6)]
+    cited = node("Cited")
+    g = GraphResult(
+        start_ids=[a.id],
+        nodes=[a, cited, *topics],
+        edges=[edge(a, t, "has_topic") for t in topics] + [edge(a, cited, "cites")],
+    )
+    text = format_mini_answer([hit(a)], g)
+    assert "цитирует → Cited" in text

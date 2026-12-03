@@ -32,6 +32,19 @@ def _source_html(edge: EdgeOut) -> str:
         return f'<a href="{escape(edge.source.url, quote=True)}">{name}</a>'
     return name
 
+def _pick_edges(edges: list[EdgeOut], limit: int) -> list[EdgeOut]:
+    """Лучшие связи, но по кругу по типам, чтобы цитирования не тонули среди связей с темами."""
+    groups: dict[str, list[EdgeOut]] = {}
+    for e in edges:
+        groups.setdefault(e.type, []).append(e)
+    queues = list(groups.values())
+    picked: list[EdgeOut] = []
+    while len(picked) < limit and any(queues):
+        for q in queues:
+            if q and len(picked) < limit:
+                picked.append(q.pop(0))
+    return picked
+
 
 def format_mini_answer(
     hits: list[SearchHit],
@@ -44,7 +57,10 @@ def format_mini_answer(
     by_id = {n.id: n for n in graph.nodes}
     start_set = set(graph.start_ids)
     starts = [by_id[i] for i in graph.start_ids if i in by_id][:MAX_STARTS]
-    edges = [e for e in graph.edges if e.from_id in start_set or e.to_id in start_set][:MAX_EDGES]
+    edges = _pick_edges(
+        [e for e in graph.edges if e.from_id in start_set or e.to_id in start_set],
+        MAX_EDGES,
+    )
 
     lines: list[str] = []
     if searched_for:
