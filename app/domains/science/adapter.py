@@ -17,12 +17,23 @@ from app.models.graph import Entity, Relation, Source
 
 DOMAIN = "science"
 API = "https://api.openalex.org/works"
-FIELDS = "id,display_name,publication_date,doi,cited_by_count,referenced_works,topics"
+FIELDS = "id,display_name,publication_date,doi,cited_by_count,referenced_works,topics,abstract_inverted_index"
 PER_PAGE = 100
 CHUNK = 1000
 
 def short_id(url: str) -> str:
     return url.rsplit("/", 1)[-1]
+
+
+def abstract_from_index(index: dict | None, limit: int = 1500) -> str | None:
+    """OpenAlex отдаёт аннотацию как {слово: [позиции]}: собираем обратно в текст."""
+    if not index:
+        return None
+    words: list[tuple[int, str]] = []
+    for word, positions in index.items():
+        words.extend((p, word) for p in positions)
+    text = " ".join(w for _, w in sorted(words))
+    return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0]
 
 
 async def fetch_works(query: str, limit: int) -> list[dict]:
@@ -119,7 +130,11 @@ async def run(query: str, limit: int) -> None:
         pub = w.get("publication_date")
         paper_rows[wid] = entity_row(
             "paper", w.get("display_name"), wid,
-            {"doi": w.get("doi"), "cited_by_count": w.get("cited_by_count")},
+            {
+                "doi": w.get("doi"),
+                "cited_by_count": w.get("cited_by_count"),
+                "abstract": abstract_from_index(w.get("abstract_inverted_index")),
+            },
             date.fromisoformat(pub) if pub else None,
         )
         for t in w.get("topics") or []:

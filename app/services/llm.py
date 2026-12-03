@@ -15,7 +15,7 @@ def llm_enabled() -> bool:
     return bool(settings.llm_api_key and settings.llm_model)
 
 
-async def complete_json(system: str, user: str) -> str:
+async def complete_json(system: str, user: str, timeout: float | None = None) -> str:
     """Возвращает сырой текст оответа модели (ожидается JSON)."""
     if not llm_enabled():
         raise LLMUnavailable("LLM_API_KEY / LLM_MODEL are not set")
@@ -25,7 +25,7 @@ async def complete_json(system: str, user: str) -> str:
         "contents": [{"role": "user", "parts": [{"text": user}]}],
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0},
     }
-    async with httpx.AsyncClient(timeout=settings.llm_timeout) as client:
+    async with httpx.AsyncClient(timeout=timeout or settings.llm_timeout) as client:
         resp = await client.post(
             GEMINI_URL.format(model=settings.llm_model),
             headers={"x-goog-api-key": settings.llm_api_key},
@@ -34,7 +34,7 @@ async def complete_json(system: str, user: str) -> str:
     resp.raise_for_status()
     data = resp.json()
     try:
-        parts = data["candidate"][0]["content"]["parts"]
-        return "".join(p.get("text", "")for p in parts)
+        parts = data["candidates"][0]["content"]["parts"]
+        return "".join(p.get("text", "") for p in parts)
     except (KeyError, IndexError, TypeError) as e:
-        raise LLMUnavailable(f"unexpected response shape: {list.data}") from e
+        raise LLMUnavailable("unexpected response shape from Gemini") from e

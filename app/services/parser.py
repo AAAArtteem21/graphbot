@@ -6,9 +6,10 @@ import logging
 import re
 from functools import lru_cache
 
+import httpx
 from pydantic import BaseModel, Field
 
-from app.services.llm import complete_json, llm_enabled
+from app.services.llm import LLMUnavailable, complete_json, llm_enabled
 
 log = logging.getLogger(__name__)
 
@@ -77,8 +78,8 @@ async def parse_query(text: str, domain: str) -> ParsedQuery | None:
 
     try:
         raw = await complete_json(prompts.PARSE_SYSTEM, text)
-    except Exception as e:
-        log.warning("LLM call failed: %s", e)
+    except (LLMUnavailable, httpx.HTTPError, json.JSONDecodeError) as e:
+        log.warning("LLM call failed (%s): %s", type(e).__name__, e)
         return None
 
     parsed = parse_llm_json(raw, set(prompts.RELATION_TYPES))
