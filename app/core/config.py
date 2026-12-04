@@ -9,12 +9,18 @@ class Settings(BaseSettings):
     bot_token: str = ""
     llm_api_key: str = ""
     llm_model: str = ""
-    llm_timeout: float = 30.0
+    llm_timeout: float = 8.0
     openalex_api_key: str = ""
     debug: bool = False
     default_domain: str = "science"
     webhook_url: str = ""
     webhook_secret: str = ""
+
+    free_daily_queries: int = 5
+    premium_daily_queries: int = 200
+    premium_price_stars: int = 100
+    premium_days: int = 30
+    support_contact: str = ""
 
 
 settings = Settings()
