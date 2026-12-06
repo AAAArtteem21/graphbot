@@ -15,9 +15,18 @@ from aiogram.types import (
     Message,
 )
 
+from app.bot.billing_handlers import buy_keyboard, send_premium_invoice
 from app.bot.formatting import format_mini_answer
 from app.core.config import settings
 from app.core.db import SessionLocal
+from app.services.billing import (
+    daily_limit,
+    get_or_create_user,
+    is_premium,
+    queries_today,
+    record_export,
+    record_query,
+)
 from app.services.export import build_vault, merge_duplicates
 from app.services.graph import expand
 from app.services.i18n import detect_lang
@@ -32,7 +41,8 @@ MAX_QUERY_LEN = 200
 MAX_REMEMBERED = 1000
 START_TEXT = (
     "Привет! Отправьте запрос обычным текстом, например: <code>transformer attention</code>.\n"
-    "Я найду связанные факты в базе и покажу самые важные связи с источниками."
+    "Я найду связанные факты в базе и покажу самые важные связи с источниками.\n"
+    "Тарифы и лимиты: /plans"
 )
 NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
 
@@ -62,7 +72,8 @@ def _help_text() -> str:
     )
     return (
         "Просто напишите, что вас интересует. Я ищу по названиям в базе и показываю связи вокруг найденного.\n"
-        f"{lang} База демо-научная (OpenAlex)."
+        f"{lang} База демо-научная (OpenAlex).\n"
+        "Тарифы и лимиты: /plans, ваш статус: /status"
     )
 
 
@@ -86,11 +97,38 @@ async def on_query(message: Message) -> None:
         await message.answer(f"Запрос слишком длинный (максимум {MAX_QUERY_LEN} символов).")
         return
 
+    tg = message.from_user
+    try:
+        async with SessionLocal() as session:
+            async with session.begin():
+                user = await get_or_create_user(session, tg.id, tg.username)
+                used = await queries_today(session, tg.id)
+                limit = daily_limit(user)
+                premium = is_premium(user)
+    except Exception:
+        log.exception("quota check failed")
+        await message.answer("Что-то пошло не так, попробуйте ещё раз чуть позже.")
+        return
+
+    if used >= limit:
+        if premium:
+            await message.answer(f"Дневной лимит исчерпан ({limit} запросов). Он обновится в 00:00 UTC.")
+        else:
+            await message.answer(
+                f"Бесплатный лимит на сегодня исчерпан ({limit} запросов), он обновится в 00:00 UTC.\n"
+                f"С премиумом: {settings.premium_daily_queries} запросов в сутки и экспорт полного графа.",
+                reply_markup=buy_keyboard(),
+            )
+        return
+
     await message.bot.send_chat_action(message.chat.id, "typing")
     keyboard = None
     try:
         async with SessionLocal() as session:
             result = await run_query(session, query, settings.default_domain)
+        async with SessionLocal() as session:
+            async with session.begin():
+                await record_query(session, tg.id, found=bool(result.hits))
         searched_for = result.parsed.search_terms if result.used_llm else None
         text = format_mini_answer(result.hits, result.graph, searched_for)
         if result.hits and result.graph.nodes:
@@ -112,21 +150,45 @@ async def on_export(cb: CallbackQuery) -> None:
         await cb.answer("Запрос устарел, отправьте его заново.", show_alert=True)
         return
 
+    tg = cb.from_user
+    try:
+        async with SessionLocal() as session:
+            async with session.begin():
+                user = await get_or_create_user(session, tg.id, tg.username)
+                premium = is_premium(user)
+    except Exception:
+        log.exception("premium check failed")
+        await cb.answer("Что-то пошло не так, попробуйте позже.", show_alert=True)
+        return
+
+    if not premium:
+        await cb.answer()
+        await cb.bot.send_message(
+            tg.id,
+            "Полный граф в Obsidian доступен по премиум-подписке. "
+            "После оплаты нажмите кнопку «Скачать полный граф» ещё раз.",
+        )
+        await send_premium_invoice(cb.bot, tg.id, tg.id)
+        return
+
     await cb.answer("Собираю архив…")
-    await cb.bot.send_chat_action(cb.message.chat.id, "upload_document")
+    await cb.bot.send_chat_action(tg.id, "upload_document")
     lang = detect_lang(req.query)
     try:
         async with SessionLocal() as session:
             graph = await expand(
                 session, req.start_ids, depth=2, relation_types=req.relation_types,
-                max_nodes=100, max_edges=500,
+                max_nodes=300, max_edges=3000,
             )
         graph = merge_duplicates(graph)
         summaries = await summarize_nodes(graph.nodes, settings.default_domain, lang)
         data = await asyncio.to_thread(build_vault, graph, req.query, lang=lang, summaries=summaries)
+        async with SessionLocal() as session:
+            async with session.begin():
+                await record_export(session, tg.id, len(graph.nodes), len(graph.edges))
     except Exception:
         log.exception("export failed: %r", req.query)
-        await cb.message.answer("Не удалось собрать архив, попробуйте ещё раз чуть позже.")
+        await cb.bot.send_message(tg.id, "Не удалось собрать архив, попробуйте ещё раз чуть позже.")
         return
 
     if lang == "ru":
@@ -140,4 +202,4 @@ async def on_export(cb: CallbackQuery) -> None:
             f"Graph: {len(graph.nodes)} nodes, {len(graph.edges)} links, "
             f"summaries: {len(summaries)}. Unzip the archive and open the folder as an Obsidian vault."
         )
-    await cb.message.answer_document(BufferedInputFile(data, filename="graphbot_vault.zip"), caption=caption)
+    await cb.bot.send_document(tg.id, BufferedInputFile(data, filename="graphbot_vault.zip"), caption=caption)
