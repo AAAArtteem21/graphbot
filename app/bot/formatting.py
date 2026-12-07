@@ -2,13 +2,10 @@
 from html import escape
 
 from app.services.schemas import EdgeOut, GraphResult, NodeOut, SearchHit
+from app.services.labels import relation_label
 
 NOT_FOUND = "Ничего не нашёл. Попробуйте уточнить запрос или переформулировать его."
 
-RELATION_LABELS = {
-    "cites": "цитирует",
-    "has_topic": "относится к теме",
-}
 MAX_EDGES = 5
 MAX_STARTS = 3
 MAX_NAME = 90
@@ -71,8 +68,8 @@ def format_mini_answer(
     if edges:
         lines += ["", "<b>Связи:</b>"]
         for i, e in enumerate(edges, 1):
-            label = escape(RELATION_LABELS.get(e.type, e.type.replace("_", " ")))
             a, b = by_id[e.from_id], by_id[e.to_id]
+            label = escape(relation_label(a.domain, e.type))
             lines.append(f"{i}. {_node_html(a)} — {label} → {_node_html(b)}")
             lines.append(f"    источник: {_source_html(e)}")
     else:

@@ -10,7 +10,8 @@ import zipfile
 from collections import defaultdict
 from datetime import date
 
-from app.services.i18n import rel_title, t
+from app.services.i18n import t
+from app.services.labels import relation_heading
 from app.services.plugins import domain_module
 from app.services.schemas import EdgeOut, GraphResult, NodeOut
 
@@ -20,7 +21,6 @@ MAX_FILENAME = 80
 INDEX_TOP = 20
 MAX_BACKLINKS = 25
 EXCERPT_LEN = 300
-HIDDEN_PROPS = {"abstract"}
 
 
 def _norm(name: str) -> str:
@@ -104,6 +104,7 @@ def _note(
     summary: str | None,
 ) -> str:
     mod = domain_module(node.domain, "export")
+    hidden = getattr(mod, "HIDDEN_PROPS", set())
 
     lines = [
         "---",
@@ -114,7 +115,7 @@ def _note(
     if node.date_from:
         lines.append(f"date: {node.date_from.isoformat()}")
     for k, v in node.properties.items():
-        if v is not None and k not in HIDDEN_PROPS:
+        if v is not None and k not in hidden:
             lines.append(f"{_key(k)}: {json.dumps(v, ensure_ascii=False, default=str)}")
     lines += ["---", ""]
 
@@ -154,13 +155,13 @@ def _note(
         lines += [f"{t(lang, 'link')}: {url}", ""]
 
     for type_, edges in sorted(out_edges.items()):
-        lines.append(f"## {rel_title(lang, type_, False)}")
+        lines.append(f"## {relation_heading(node.domain, type_, False, lang)}")
         for e in edges:
             lines.append(f"- [[{names[e.to_id]}]] ({t(lang, 'source')}: {_source_md(e)})")
         lines.append("")
 
     for type_, edges in sorted(in_edges.items()):
-        lines.append(f"## {rel_title(lang, type_, True)}")
+        lines.append(f"## {relation_heading(node.domain, type_, True, lang)}")
         for e in edges[:MAX_BACKLINKS]:
             lines.append(f"- [[{names[e.from_id]}]] ({t(lang, 'source')}: {_source_md(e)})")
         if len(edges) > MAX_BACKLINKS:
