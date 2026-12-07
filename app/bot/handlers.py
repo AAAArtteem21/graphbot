@@ -15,6 +15,7 @@ from aiogram.types import (
     Message,
 )
 
+from app.services.labels import about, example_query
 from app.bot.billing_handlers import buy_keyboard, send_premium_invoice
 from app.bot.formatting import format_mini_answer
 from app.core.config import settings
@@ -39,11 +40,6 @@ router = Router()
 
 MAX_QUERY_LEN = 200
 MAX_REMEMBERED = 1000
-START_TEXT = (
-    "Привет! Отправьте запрос обычным текстом, например: <code>transformer attention</code>.\n"
-    "Я найду связанные факты в базе и покажу самые важные связи с источниками.\n"
-    "Тарифы и лимиты: /plans"
-)
 NO_PREVIEW = LinkPreviewOptions(is_disabled=True)
 
 
@@ -64,6 +60,16 @@ def _remember(req: ExportRequest) -> str:
     return token
 
 
+def _start_text() -> str:
+    example = example_query(settings.default_domain)
+    hint = f", например: <code>{example}</code>" if example else ""
+    return (
+        f"Привет! Отправьте запрос обычным текстом{hint}.\n"
+        "Я найду связанные факты в базе и покажу самые важные связи с источниками.\n"
+        "Тарифы и лимиты: /plans"
+    )
+
+
 def _help_text() -> str:
     lang = (
         "Запросы можно писать на русском или английском."
@@ -72,14 +78,14 @@ def _help_text() -> str:
     )
     return (
         "Просто напишите, что вас интересует. Я ищу по названиям в базе и показываю связи вокруг найденного.\n"
-        f"{lang} База демо-научная (OpenAlex).\n"
+        f"{lang} {about(settings.default_domain, 'ru')}\n"
         "Тарифы и лимиты: /plans, ваш статус: /status"
     )
 
 
 @router.message(CommandStart())
 async def on_start(message: Message) -> None:
-    await message.answer(START_TEXT)
+    await message.answer(_start_text())
 
 
 @router.message(Command("help"))
