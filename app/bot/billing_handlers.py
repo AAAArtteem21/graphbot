@@ -77,7 +77,7 @@ async def on_plans(message: Message) -> None:
     await message.answer(text, reply_markup=buy_keyboard(renew=is_premium(user)))
 
 
-@router.messsage(Command("status"))
+@router.message(Command("status"))
 async def on_status(message: Message) -> None:
     user, used = await _load_user(message.from_user.id, message.from_user.username)
     await message.answer(f"{_status_line(user, used)}\nВаш ID: <code>{user.id}</code>")
