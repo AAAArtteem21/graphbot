@@ -1,6 +1,7 @@
 """Что показывать в заметках Obsidian для домена science."""
 from app.services.schemas import NodeOut
 
+HIDDEN_PROPS = {"abstract"}
 
 def facts(node: NodeOut, lang: str) -> list[str]:
     cited = node.properties.get("cited_by_count")
