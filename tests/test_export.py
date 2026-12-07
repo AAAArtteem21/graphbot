@@ -95,7 +95,7 @@ def test_duplicates_are_merged_and_edges_moved_to_the_kept_record():
 def test_same_filename_gets_year_then_number():
     a = node("Same", date_from=date(2020, 1, 1))
     b = node("same", "topic")
-    c = node("SAME", "topic")
+    c = node("SAME", "venue")
     g = GraphResult(start_ids=[], nodes=[a, b, c], edges=[])
     names = [n.split("/")[1].removesuffix(".md") for n in vault(g) if n != "_index.md"]
     assert len({n.lower() for n in names}) == 3

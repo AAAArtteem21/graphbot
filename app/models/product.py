@@ -15,7 +15,7 @@ class User(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
     username: Mapped[str | None] = mapped_column(String(64))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     premium_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
@@ -24,7 +24,7 @@ class Payment(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"))
-    start: Mapped[int] = mapped_column(Integer)
+    stars: Mapped[int] = mapped_column(Integer)
     days: Mapped[int] = mapped_column(Integer)
     charge_id: Mapped[str] = mapped_column(String(200))
     payload: Mapped[str] = mapped_column(String(200))

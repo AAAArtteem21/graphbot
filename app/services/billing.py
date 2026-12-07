@@ -29,7 +29,7 @@ def daily_limit(user: User, now: datetime | None = None) -> int:
 
 
 def make_payload(user_id: int, days: int) -> str:
-    return f"premium{user_id}:{days}"
+    return f"premium:{user_id}:{days}"
 
 
 def parse_payload(payload: str) -> tuple[int, int] | None:
@@ -45,7 +45,7 @@ def parse_payload(payload: str) -> tuple[int, int] | None:
 
 async def get_or_create_user(session: AsyncSession, user_id: int, username: str | None) -> User:
     stmt = insert(User).values(id=user_id, username=username)
-    stmt = stmt.on_conflict_do_update(index_elements=[User.id], set={"username": stmt.excluded.username})
+    stmt = stmt.on_conflict_do_update(index_elements=[User.id], set_={"username": stmt.excluded.username})
     await session.execute(stmt)
     return await session.get(User, user_id, populate_existing=True)
 

@@ -15,7 +15,7 @@ async def lifespan(app: FastAPI):
         await bot.set_webhook(
             f"{settings.webhook_url.rstrip('/')}/telegram/webhook",
             secret_token=settings.webhook_secret or None,
-            allowed_updates=["message"],
+            allowed_updates=["message", "callback_query", "pre_checkout_query"],
         )
     yield
     if bot:
