@@ -41,7 +41,7 @@ async def upsert_entities(session, rows: list[dict]) -> dict[str, uuid.UUID]:
 async def insert_relations(session, rows: list[dict]) -> int:
     added = 0
     for i in range(0, len(rows), CHUNK):
-        stmt = insert(Entity).values(rows[i:i + CHUNK])
+        stmt = insert(Relation).values(rows[i:i + CHUNK])
         stmt = stmt.on_conflict_do_nothing(constraint="uq_relation_triplet")
         result = await session.execute(stmt)
         added += max(result.rowcount or 0, 0)
