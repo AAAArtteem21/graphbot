@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     llm_model: str = ""
     llm_timeout: float = 8.0
     openalex_api_key: str = ""
+    wikidata_contact: str = ""
     debug: bool = False
     default_domain: str = "science"
     webhook_url: str = ""
