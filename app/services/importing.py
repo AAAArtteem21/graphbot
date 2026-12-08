@@ -11,7 +11,7 @@ from app.models.graph import Entity, Relation, Source
 CHUNK = 1000
 
 
-async def get_sources(session, name: str, url: str, license_: str) -> uuid.UUID:
+async def get_source(session, name: str, url: str, license_: str) -> uuid.UUID:
     existing = await session.scalar(select(Source.id).where(Source.name == name))
     if existing:
         return existing
@@ -21,7 +21,7 @@ async def get_sources(session, name: str, url: str, license_: str) -> uuid.UUID:
     return src.id
 
 
-async def upsaert_entities(session, rows: list[dict]) -> dict[str, uuid.UUID]:
+async def upsert_entities(session, rows: list[dict]) -> dict[str, uuid.UUID]:
     result: dict[str, uuid.UUID] = {}
     for i in range(0, len(rows), CHUNK):
         stmt = insert(Entity).values(rows[i:i + CHUNK])
