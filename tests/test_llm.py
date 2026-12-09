@@ -5,6 +5,17 @@ import httpx
 from app.services import llm, parser
 
 
+def test_parser_keeps_only_relations_allowed_by_domain():
+    parsed = parser.parse_llm_json(
+        '{"search_terms":["a book"],"relation_types":["written_by","unknown"],"depth":2}',
+        {"written_by"},
+    )
+
+    assert parsed is not None
+    assert parsed.relation_types == ["written_by"]
+    assert parsed.depth == 2
+
+
 async def test_complete_json_reads_gemini_candidates(monkeypatch):
     class Response:
         def raise_for_status(self):

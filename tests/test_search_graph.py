@@ -1,3 +1,8 @@
+import uuid
+
+from sqlalchemy import delete
+
+from app.models.graph import Entity
 from app.services.graph import expand
 from app.services.search import search_nodes, tokenize
 from tests.conftest import TEST_DOMAIN
@@ -30,6 +35,31 @@ async def test_type_filter_and_no_match(session, graph):
     hits = await search_nodes(session, "transformers", domain=TEST_DOMAIN, types=["paper"])
     assert all(h.node.type == "paper" for h in hits)
     assert await search_nodes(session, "zzzqqq", domain=TEST_DOMAIN) == []
+
+
+async def test_search_is_scoped_to_the_selected_domain(session, graph):
+    other = Entity(
+        id=uuid.uuid4(),
+        domain="_test_other",
+        type="paper",
+        name="Attention mechanisms for sequence modelling",
+        external_id=uuid.uuid4().hex,
+        properties={},
+    )
+    other_id = other.id
+    try:
+        session.add(other)
+        await session.commit()
+
+        hits = await search_nodes(session, "attention sequence", domain=TEST_DOMAIN)
+
+        assert graph["p1"] in {hit.node.id for hit in hits}
+        assert other_id not in {hit.node.id for hit in hits}
+        assert all(hit.node.domain == TEST_DOMAIN for hit in hits)
+    finally:
+        await session.rollback()
+        await session.execute(delete(Entity).where(Entity.id == other_id))
+        await session.commit()
 
 
 async def test_depth_one_both_directions(session, graph):

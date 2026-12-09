@@ -86,6 +86,12 @@ docker compose up --build
 
 Check it is alive: <http://localhost:8000/health> should return `{"status": "ok"}`.
 
+## CI checks
+
+GitHub Actions checks Python syntax and names, applies database migrations,
+runs the test suite against PostgreSQL, and builds the Docker image on pushes
+and pull requests.
+
 To enable administrator payment tools, set `ADMIN_USER_IDS` in `.env` to a
 comma-separated list of Telegram user IDs. Admins can use `/payments` to inspect
 the latest payments and `/refund <charge_id>` to refund a specific Stars payment.
