@@ -1,4 +1,5 @@
 import logging
+from html import escape
 
 from aiogram import F, Router
 from aiogram.filters import Command
@@ -10,9 +11,11 @@ from aiogram.types import (
     Message,
     PreCheckoutQuery,
 )
+from sqlalchemy import select
 
 from app.core.config import settings
 from app.core.db import SessionLocal
+from app.models.product import Payment
 from app.services.billing import (
     daily_limit,
     get_or_create_user,
@@ -26,6 +29,11 @@ from app.services.billing import (
 
 log = logging.getLogger(__name__)
 router = Router()
+
+
+def _is_admin(user_id: int) -> bool:
+    return user_id in settings.admin_ids
+
 
 def buy_keyboard(renew: bool = False) -> InlineKeyboardMarkup:
     label = "Продлить" if renew else "Купить премиум"
@@ -90,6 +98,82 @@ async def on_paysupport(message: Message) -> None:
         f"Если оплата прошла, а премиум не включился, или нужен возврат Stars, напишите {contact}. "
         "Укажите время платежа и свой @username."
     )
+
+
+@router.message(Command("payments"))
+async def on_admin_payments(message: Message) -> None:
+    if not _is_admin(message.from_user.id):
+        await message.answer("Команда доступна только администраторам.")
+        return
+
+    try:
+        async with SessionLocal() as session:
+            payments = (
+                await session.scalars(
+                    select(Payment).order_by(Payment.created_at.desc()).limit(10)
+                )
+            ).all()
+    except Exception:
+        log.exception("failed to load payments for admin=%s", message.from_user.id)
+        await message.answer("Не удалось загрузить платежи.")
+        return
+
+    if not payments:
+        await message.answer("Платежей пока нет.")
+        return
+
+    lines = ["<b>Последние платежи</b>"]
+    for payment in payments:
+        status = "возвращён" if payment.refunded_at else "оплачен"
+        lines.append(
+            f"{payment.stars} ⭐ · пользователь <code>{payment.user_id}</code> · {status}\n"
+            f"charge ID: <code>{escape(payment.charge_id)}</code>"
+        )
+    await message.answer("\n\n".join(lines))
+
+
+@router.message(Command("refund"))
+async def on_admin_refund(message: Message) -> None:
+    if not _is_admin(message.from_user.id):
+        await message.answer("Команда доступна только администраторам.")
+        return
+
+    args = (message.text or "").split()
+    if len(args) != 2:
+        await message.answer("Использование: <code>/refund &lt;charge_id&gt;</code>")
+        return
+    charge_id = args[1]
+
+    try:
+        async with SessionLocal() as session, session.begin():
+            payment = await session.scalar(
+                select(Payment)
+                .where(Payment.charge_id == charge_id)
+                .with_for_update()
+            )
+            if payment is None:
+                result = "Платёж с таким charge ID не найден."
+            elif payment.refunded_at is not None:
+                result = "Этот платёж уже возвращён."
+            else:
+                refunded = await message.bot.refund_star_payment(
+                    user_id=payment.user_id,
+                    telegram_payment_charge_id=payment.charge_id,
+                )
+                if not refunded:
+                    raise RuntimeError("Telegram did not confirm the Stars refund")
+                payment.refunded_at = utcnow()
+                result = (
+                    f"Возврат {payment.stars} ⭐ пользователю "
+                    f"<code>{payment.user_id}</code> выполнен."
+                )
+    except Exception:
+        log.exception("Stars refund failed: charge=%s admin=%s", charge_id, message.from_user.id)
+        await message.answer("Не удалось выполнить возврат. Проверьте платежи и попробуйте позже.")
+        return
+
+    await message.answer(result)
+
 
 @router.callback_query(F.data == "buy")
 async def on_buy(cb: CallbackQuery) -> None:

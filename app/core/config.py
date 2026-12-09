@@ -1,8 +1,18 @@
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @field_validator("admin_user_ids")
+    @classmethod
+    def validate_admin_user_ids(cls, value: str) -> str:
+        for admin_id in value.split(","):
+            admin_id = admin_id.strip()
+            if admin_id and (not admin_id.isdecimal() or int(admin_id) <= 0):
+                raise ValueError("ADMIN_USER_IDS must be comma-separated positive Telegram user IDs")
+        return value
 
     database_url: str
     redis_url: str
@@ -23,6 +33,15 @@ class Settings(BaseSettings):
     premium_price_stars: int = 100
     premium_days: int = 30
     support_contact: str = ""
+    admin_user_ids: str = ""
+
+    @property
+    def admin_ids(self) -> frozenset[int]:
+        return frozenset(
+            int(admin_id.strip())
+            for admin_id in self.admin_user_ids.split(",")
+            if admin_id.strip()
+        )
 
 
 settings = Settings()

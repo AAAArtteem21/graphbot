@@ -86,6 +86,10 @@ docker compose up --build
 
 Check it is alive: <http://localhost:8000/health> should return `{"status": "ok"}`.
 
+To enable administrator payment tools, set `ADMIN_USER_IDS` in `.env` to a
+comma-separated list of Telegram user IDs. Admins can use `/payments` to inspect
+the latest payments and `/refund <charge_id>` to refund a specific Stars payment.
+
 ## Project structure
 
 ```
@@ -115,7 +119,7 @@ GraphBot is a general-purpose knowledge-graph engine. The demo uses open, non-pe
 - [x] LLM query parsing with fallback
 - [x] Obsidian export in a background job
 - [x] Accounts, limits, subscriptions via Telegram Stars
-- [ ] Second domain (history or game lore) to prove the plugin model
+- [x] Second domain (history or game lore) to prove the plugin model
 
 ## License
 

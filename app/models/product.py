@@ -30,6 +30,7 @@ class Payment(Base):
     charge_id: Mapped[str] = mapped_column(String(200))
     payload: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    refunded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (UniqueConstraint("charge_id", name="uq_payment_charge"),)
 
