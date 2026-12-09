@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -48,6 +48,10 @@ async def get_or_create_user(session: AsyncSession, user_id: int, username: str 
     stmt = stmt.on_conflict_do_update(index_elements=[User.id], set_={"username": stmt.excluded.username})
     await session.execute(stmt)
     return await session.get(User, user_id, populate_existing=True)
+
+
+async def set_user_domain(session: AsyncSession, user_id: int, domain: str) -> None:
+    await session.execute(update(User).where(User.id == user_id).values(domain=domain))
 
 
 async def queries_today(session: AsyncSession, user_id: int, now: datetime | None = None) -> int:

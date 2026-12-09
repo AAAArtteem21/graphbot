@@ -24,3 +24,4 @@ ABOUT = {
     "ru": "База демо-историческая (Wikidata): события, умершие исторические деятели, места и государства.",
     "en": "Demo history database (Wikidata): events, deceased historical figures, places and states.",
 }
+TITLE = {"ru": "История", "en": "History"}

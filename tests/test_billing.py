@@ -80,3 +80,9 @@ async def test_grant_premium_is_idempotent_and_stacks(session, user):
     third = await billing.grant_premium(session, TEST_USER, 30, 100, "charge-C", "p", now=late)
     await session.commit()
     assert third == late + timedelta(days=30)
+
+async def test_set_user_domain_persists_and_survives_username_updates(session, user):
+    await billing.set_user_domain(session, TEST_USER, "history")
+    await session.commit()
+    again = await billing.get_or_create_user(session, TEST_USER, "renamed")
+    assert again.domain == "history"

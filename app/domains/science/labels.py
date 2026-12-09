@@ -15,3 +15,4 @@ ABOUT = {
     "ru": "База демо-научная (OpenAlex).",
     "en": "Demo science database (OpenAlex).",
 }
+TITLE = {"ru": "Наука", "en": "Science"}

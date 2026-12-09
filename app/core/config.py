@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     default_domain: str = "science"
     webhook_url: str = ""
     webhook_secret: str = ""
+    enabled_domains: str = "science,history"
 
     free_daily_queries: int = 5
     premium_daily_queries: int = 200

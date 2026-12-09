@@ -15,7 +15,6 @@ from aiogram.types import (
     Message,
 )
 
-from app.services.labels import about, example_query
 from app.bot.billing_handlers import buy_keyboard, send_premium_invoice
 from app.bot.formatting import format_mini_answer
 from app.core.config import settings
@@ -27,10 +26,13 @@ from app.services.billing import (
     queries_today,
     record_export,
     record_query,
+    set_user_domain,
 )
+from app.services.domains import enabled_domains, user_domain
 from app.services.export import build_vault, merge_duplicates
 from app.services.graph import expand
 from app.services.i18n import detect_lang
+from app.services.labels import about, domain_title, example_query
 from app.services.llm import llm_enabled
 from app.services.pipeline import run_query
 from app.services.summarizer import summarize_nodes
@@ -48,6 +50,8 @@ class ExportRequest:
     query: str
     start_ids: list[uuid.UUID]
     relation_types: list[str] | None
+    domain: str
+
 
 _EXPORTS: "OrderedDict[str, ExportRequest]" = OrderedDict()
 
@@ -60,17 +64,32 @@ def _remember(req: ExportRequest) -> str:
     return token
 
 
-def _start_text() -> str:
-    example = example_query(settings.default_domain)
+async def _load_user(tg):
+    async with SessionLocal() as session:
+        async with session.begin():
+            return await get_or_create_user(session, tg.id, tg.username)
+
+
+async def _domain_of(tg) -> str:
+    try:
+        return user_domain((await _load_user(tg)).domain)
+    except Exception:
+        log.exception("failed to load user domain")
+        return settings.default_domain
+
+
+def _start_text(domain: str) -> str:
+    example = example_query(domain)
     hint = f", например: <code>{example}</code>" if example else ""
     return (
         f"Привет! Отправьте запрос обычным текстом{hint}.\n"
         "Я найду связанные факты в базе и покажу самые важные связи с источниками.\n"
+        f"Сейчас выбрана тема: <b>{domain_title(domain)}</b>. Сменить: /domain\n"
         "Тарифы и лимиты: /plans"
     )
 
 
-def _help_text() -> str:
+def _help_text(domain: str) -> str:
     lang = (
         "Запросы можно писать на русском или английском."
         if llm_enabled()
@@ -78,19 +97,62 @@ def _help_text() -> str:
     )
     return (
         "Просто напишите, что вас интересует. Я ищу по названиям в базе и показываю связи вокруг найденного.\n"
-        f"{lang} {about(settings.default_domain, 'ru')}\n"
-        "Тарифы и лимиты: /plans, ваш статус: /status"
+        f"{lang} {about(domain, 'ru')}\n"
+        "Тема: /domain, тарифы и лимиты: /plans, ваш статус: /status"
     )
+
+
+def _domain_keyboard(current: str) -> InlineKeyboardMarkup:
+    rows = []
+    for d in enabled_domains():
+        mark = "✓ " if d == current else ""
+        rows.append([InlineKeyboardButton(text=f"{mark}{domain_title(d)}", callback_data=f"domain:{d}")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 @router.message(CommandStart())
 async def on_start(message: Message) -> None:
-    await message.answer(_start_text())
+    await message.answer(_start_text(await _domain_of(message.from_user)))
 
 
 @router.message(Command("help"))
 async def on_help(message: Message) -> None:
-    await message.answer(_help_text())
+    await message.answer(_help_text(await _domain_of(message.from_user)))
+
+
+@router.message(Command("domain"))
+async def on_domain(message: Message) -> None:
+    current = await _domain_of(message.from_user)
+    lines = ["<b>Выберите тему</b>", ""]
+    lines += [f"• <b>{domain_title(d)}</b>: {about(d, 'ru')}" for d in enabled_domains()]
+    await message.answer("\n".join(lines), reply_markup=_domain_keyboard(current))
+
+
+@router.callback_query(F.data.startswith("domain:"))
+async def on_domain_chosen(cb: CallbackQuery) -> None:
+    chosen = cb.data.split(":", 1)[1]
+    if chosen not in enabled_domains():
+        await cb.answer("Такой темы нет.", show_alert=True)
+        return
+    tg = cb.from_user
+    try:
+        async with SessionLocal() as session:
+            async with session.begin():
+                await get_or_create_user(session, tg.id, tg.username)
+                await set_user_domain(session, tg.id, chosen)
+    except Exception:
+        log.exception("set domain failed")
+        await cb.answer("Что-то пошло не так, попробуйте позже.", show_alert=True)
+        return
+
+    await cb.answer(f"Тема: {domain_title(chosen)}")
+    try:
+        await cb.message.edit_reply_markup(reply_markup=_domain_keyboard(chosen))
+    except Exception:
+        pass
+    example = example_query(chosen)
+    hint = f" Например: <code>{example}</code>" if example else ""
+    await cb.bot.send_message(tg.id, f"Выбрана тема <b>{domain_title(chosen)}</b>.{hint}")
 
 
 @router.message(F.text & ~F.text.startswith("/"))
@@ -111,6 +173,7 @@ async def on_query(message: Message) -> None:
                 used = await queries_today(session, tg.id)
                 limit = daily_limit(user)
                 premium = is_premium(user)
+                domain = user_domain(user.domain)
     except Exception:
         log.exception("quota check failed")
         await message.answer("Что-то пошло не так, попробуйте ещё раз чуть позже.")
@@ -131,15 +194,17 @@ async def on_query(message: Message) -> None:
     keyboard = None
     try:
         async with SessionLocal() as session:
-            result = await run_query(session, query, settings.default_domain)
+            result = await run_query(session, query, domain)
         async with SessionLocal() as session:
             async with session.begin():
                 await record_query(session, tg.id, found=bool(result.hits))
         searched_for = result.parsed.search_terms if result.used_llm else None
         text = format_mini_answer(result.hits, result.graph, searched_for)
+        if not result.hits:
+            text += f"\n\nСейчас выбрана тема: {domain_title(domain)}. Сменить: /domain"
         if result.hits and result.graph.nodes:
             relation_types = (result.parsed.relation_types or None) if result.used_llm else None
-            token = _remember(ExportRequest(query, [h.node.id for h in result.hits[:3]], relation_types))
+            token = _remember(ExportRequest(query, [h.node.id for h in result.hits[:3]], relation_types, domain))
             keyboard = InlineKeyboardMarkup(inline_keyboard=[[
                 InlineKeyboardButton(text="Скачать полный граф (Obsidian)", callback_data=f"export:{token}")
             ]])
@@ -187,7 +252,7 @@ async def on_export(cb: CallbackQuery) -> None:
                 max_nodes=300, max_edges=3000,
             )
         graph = merge_duplicates(graph)
-        summaries = await summarize_nodes(graph.nodes, settings.default_domain, lang)
+        summaries = await summarize_nodes(graph.nodes, req.domain, lang)
         data = await asyncio.to_thread(build_vault, graph, req.query, lang=lang, summaries=summaries)
         async with SessionLocal() as session:
             async with session.begin():

@@ -28,3 +28,6 @@ def example_query(domain: str) -> str:
 
 def about(domain: str, lang: str) -> str:
     return _table(domain, "ABOUT").get(lang, "")
+
+def domain_title(domain: str, lang: str = "ru") -> str:
+    return _table(domain, "TITLE").get(lang) or domain
